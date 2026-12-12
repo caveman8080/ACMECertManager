@@ -40,4 +40,19 @@
   <Target Name="EnsureRuntimeFoldersOnPublish" AfterTargets="Publish">
     <MakeDir Directories="$(PublishDir)plugins;$(PublishDir)logs;$(PublishDir)certs;$(PublishDir)storage" />
   </Target>
+
+  <!--
+    With RuntimeIdentifiers set, the SDK downloads a runtime pack for every shared
+    framework it knows, including Microsoft.AspNetCore.App, in case some dependency
+    references that framework. Nothing in this app does (HTTP-01 uses System.Net.HttpListener).
+    Drop those downloads so restore does not fetch them and the dependency graph does not report them.
+  -->
+  <Target Name="RemoveUnusedAspNetCorePackDownloads"
+          AfterTargets="ProcessFrameworkReferences"
+          BeforeTargets="CollectPackageDownloads">
+    <ItemGroup>
+      <PackageDownload Remove="@(PackageDownload)"
+                       Condition="$([System.String]::Copy('%(Identity)').StartsWith('Microsoft.AspNetCore.App.'))" />
+    </ItemGroup>
+  </Target>
 </Project>
