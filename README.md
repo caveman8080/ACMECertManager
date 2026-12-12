@@ -103,7 +103,7 @@ Nothing renews on a schedule while the program is closed. The program also does 
 
 This section is for people changing the program. The zip above is enough if you only want certificates.
 
-- Windows 10 or 11, and the .NET 10 SDK.
+- Windows 10 or 11, and the .NET 10 SDK. `global.json` selects the newest .NET 10 SDK that is installed (10.0.100 or later), so a newer major SDK is not used to build or publish.
 - License: GPL-3.0. See [LICENSE](LICENSE).
 - Build and run: `dotnet build ACMECertManager.sln` then `dotnet run --project src/ACMECertManager.csproj`.
 - A version tag shaped like `v1.2.3`, pushed from `main`, builds the three Windows zips and publishes them on Releases.

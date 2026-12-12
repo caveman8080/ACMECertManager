@@ -11,6 +11,8 @@
     <Platforms>x86;x64;ARM64</Platforms>
     <PublishTrimmed>false</PublishTrimmed>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- Use the newest runtime patch this SDK knows about. The patch moves when the SDK does; global.json rolls the SDK forward. -->
+    <TargetLatestRuntimePatch>true</TargetLatestRuntimePatch>
     <VersionPrefix>1.5.1</VersionPrefix>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);ACMECertManager.Core/**</DefaultItemExcludes>
