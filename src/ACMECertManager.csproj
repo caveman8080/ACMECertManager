@@ -11,7 +11,6 @@
     <Platforms>x86;x64;ARM64</Platforms>
     <PublishTrimmed>false</PublishTrimmed>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
-    <!-- Use the newest runtime patch this SDK knows about. The patch moves when the SDK does; global.json rolls the SDK forward. -->
     <TargetLatestRuntimePatch>true</TargetLatestRuntimePatch>
     <VersionPrefix>1.5.2</VersionPrefix>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
@@ -41,12 +40,6 @@
     <MakeDir Directories="$(PublishDir)plugins;$(PublishDir)logs;$(PublishDir)certs;$(PublishDir)storage" />
   </Target>
 
-  <!--
-    With RuntimeIdentifiers set, the SDK downloads a runtime pack for every shared
-    framework it knows, including Microsoft.AspNetCore.App, in case some dependency
-    references that framework. Nothing in this app does (HTTP-01 uses System.Net.HttpListener).
-    Drop those downloads so restore does not fetch them and the dependency graph does not report them.
-  -->
   <Target Name="RemoveUnusedAspNetCorePackDownloads"
           AfterTargets="ProcessFrameworkReferences"
           BeforeTargets="CollectPackageDownloads">
