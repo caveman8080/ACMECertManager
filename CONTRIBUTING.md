@@ -17,7 +17,7 @@ This project is a small portable Windows app for everyday personal use. It issue
 ### Requirements
 
 - Windows 10 or Windows 11
-- .NET SDK 10.0.x
+- .NET SDK 10.0.x (`global.json` rolls forward to the newest .NET 10 SDK that is installed)
 - Git
 - Optional: Visual Studio Code or Visual Studio
 

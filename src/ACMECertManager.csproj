@@ -11,7 +11,8 @@
     <Platforms>x86;x64;ARM64</Platforms>
     <PublishTrimmed>false</PublishTrimmed>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
-    <VersionPrefix>1.5.1</VersionPrefix>
+    <TargetLatestRuntimePatch>true</TargetLatestRuntimePatch>
+    <VersionPrefix>1.5.2</VersionPrefix>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);ACMECertManager.Core/**</DefaultItemExcludes>
   </PropertyGroup>
@@ -37,5 +38,14 @@
 
   <Target Name="EnsureRuntimeFoldersOnPublish" AfterTargets="Publish">
     <MakeDir Directories="$(PublishDir)plugins;$(PublishDir)logs;$(PublishDir)certs;$(PublishDir)storage" />
+  </Target>
+
+  <Target Name="RemoveUnusedAspNetCorePackDownloads"
+          AfterTargets="ProcessFrameworkReferences"
+          BeforeTargets="CollectPackageDownloads">
+    <ItemGroup>
+      <PackageDownload Remove="@(PackageDownload)"
+                       Condition="$([System.String]::Copy('%(Identity)').StartsWith('Microsoft.AspNetCore.App.'))" />
+    </ItemGroup>
   </Target>
 </Project>
