@@ -39,6 +39,7 @@ namespace ACMECertManager
         private readonly Dictionary<string, IReadOnlyList<DnsCredentialField>> _pluginFields = new(StringComparer.OrdinalIgnoreCase);
         private bool _isSyncingNavSelection;
         private string _currentPageKey = "Manage";
+        private bool _isCheckingForUpdates;
 
         public MainWindow()
         {
@@ -465,7 +466,7 @@ namespace ACMECertManager
                     pageToShow = SettingsPage;
                     SetSectionHeader(
                         "Settings",
-                        "Manage DNS and HTTP upload secrets, and application logging preferences.");
+                        "Manage appearance, stored secrets, logging, and updates.");
                     break;
                 case "Logs":
                     LogsPage.Visibility = Visibility.Visible;
@@ -1233,6 +1234,79 @@ namespace ACMECertManager
                 Log($"❌ Revoke failed: {ex.Message}");
                 MessageBox.Show(ex.Message, "Revoke Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isCheckingForUpdates)
+            {
+                return;
+            }
+
+            _isCheckingForUpdates = true;
+            if (btnCheckForUpdates is not null)
+            {
+                btnCheckForUpdates.IsEnabled = false;
+                btnCheckForUpdates.Content = "Checking...";
+            }
+
+            try
+            {
+                Log("🔎 Checking GitHub for a newer release...");
+                var currentVersion = GetComparableApplicationVersion();
+                using var httpClient = UpdateChecker.CreateHttpClient();
+                var checker = new UpdateChecker(httpClient, currentVersion);
+                var result = await checker.CheckAsync();
+
+                Log(result.Status switch
+                {
+                    UpdateCheckStatus.UpdateAvailable => $"⬆️ Update available: {result.LatestVersion}",
+                    UpdateCheckStatus.UpToDate => $"✅ App is up to date ({result.CurrentVersion})",
+                    _ => $"⚠️ Update check: {result.Message}"
+                });
+
+                RestoreCheckForUpdatesButton();
+
+                var dialog = new UpdateCheckWindow(result)
+                {
+                    Owner = this
+                };
+                dialog.ShowDialog();
+            }
+            catch (Exception ex) when (ex is HttpRequestException
+                or TaskCanceledException
+                or InvalidOperationException
+                or IOException)
+            {
+                Log($"❌ Update check failed: {ex.Message}");
+                MessageBox.Show(
+                    "Could not check for updates. Check your internet connection and try again.",
+                    "Check for updates",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+            finally
+            {
+                RestoreCheckForUpdatesButton();
+            }
+        }
+
+        private void RestoreCheckForUpdatesButton()
+        {
+            _isCheckingForUpdates = false;
+            if (btnCheckForUpdates is null)
+            {
+                return;
+            }
+
+            btnCheckForUpdates.IsEnabled = true;
+            btnCheckForUpdates.Content = "Check for updates";
+        }
+
+        private static string GetComparableApplicationVersion()
+        {
+            var display = GetApplicationVersionDisplay();
+            return display.StartsWith('v') ? display[1..] : display;
         }
 
         private void ViewDnsSecrets_Click(object sender, RoutedEventArgs e)

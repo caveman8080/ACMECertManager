@@ -487,7 +487,21 @@
                                 <TextBlock
                                     x:Name="txtAppVersion"
                                     Text="Version v1.4.0"
-                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    Margin="0,0,0,12"/>
+                                <TextBlock
+                                    Text="Check GitHub for a newer release. This runs only when you click the button, and it never downloads or installs anything."
+                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    TextWrapping="Wrap"
+                                    Margin="0,0,0,12"/>
+                                <ui:Button
+                                    x:Name="btnCheckForUpdates"
+                                    Content="Check for updates"
+                                    Icon="{ui:SymbolIcon ArrowSync24}"
+                                    Appearance="Secondary"
+                                    Click="CheckForUpdates_Click"
+                                    HorizontalAlignment="Left"
+                                    MinWidth="200"/>
                             </StackPanel>
                         </ui:Card>
                     </StackPanel>

@@ -12,7 +12,7 @@
     <PublishTrimmed>false</PublishTrimmed>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <TargetLatestRuntimePatch>true</TargetLatestRuntimePatch>
-    <VersionPrefix>1.5.2</VersionPrefix>
+    <VersionPrefix>1.6.0</VersionPrefix>
     <ApplicationIcon>assets\app.ico</ApplicationIcon>
     <DefaultItemExcludes>$(DefaultItemExcludes);ACMECertManager.Core/**</DefaultItemExcludes>
   </PropertyGroup>
