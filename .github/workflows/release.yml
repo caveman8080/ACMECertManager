@@ -8,6 +8,11 @@ on:
     tags:
       - "v*"
 
+env:
+  AZURE_CLIENT_ID: ff23ccf8-10ab-40dd-a8bf-081770a4ba23
+  AZURE_TENANT_ID: 0d3f807c-7e08-4a1c-b0b6-3689d2a9bc40
+  AZURE_SUBSCRIPTION_ID: b465164e-c548-4d93-8bbc-65d1c25b9406
+
 jobs:
   validate-tag:
     runs-on: windows-latest
@@ -31,6 +36,7 @@ jobs:
   build-packages:
     needs: validate-tag
     runs-on: windows-latest
+    environment: release
     permissions:
       contents: read
       id-token: write
@@ -76,6 +82,113 @@ jobs:
         New-Item -ItemType Directory -Force -Path "$packageRoot/storage" | Out-Null
         if (Test-Path "$packageRoot/acm.pdb") {
           Remove-Item "$packageRoot/acm.pdb" -Force
+        }
+
+    - name: Select files to sign
+      id: sign-files
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $packageRoot = Join-Path $env:GITHUB_WORKSPACE 'package/ACMECertManager'
+        if (-not (Test-Path $packageRoot)) {
+          throw "Package folder '$packageRoot' was not found."
+        }
+
+        $shippedBinaries = @(Get-ChildItem -Path $packageRoot -Recurse -File | Where-Object {
+          $_.Extension -in '.exe', '.dll', '.msi', '.msix'
+        })
+        Write-Host 'Shipped PE and installer files:'
+        if ($shippedBinaries.Count -eq 0) {
+          Write-Host '  (none)'
+        } else {
+          $shippedBinaries | ForEach-Object { Write-Host "  $($_.FullName)" }
+        }
+
+        # Single-file publish embeds our managed assemblies in acm.exe.
+        # Sign the bundle, any loose ACMECertManager/acm binaries, and any installer.
+        # Leave Microsoft-signed runtime files and third-party DLLs unchanged.
+        $toSign = @($shippedBinaries | Where-Object {
+          $name = $_.Name
+          $ext = $_.Extension.ToLowerInvariant()
+          ($name -ieq 'acm.exe') -or
+          ($name -ieq 'acm.dll') -or
+          ($name -like 'ACMECertManager*') -or
+          ($ext -in '.msi', '.msix')
+        })
+
+        $bundle = Join-Path $packageRoot 'acm.exe'
+        if (-not (Test-Path $bundle)) {
+          throw 'Release bundle acm.exe is missing; refusing to publish unsigned binaries.'
+        }
+        if ($toSign.Count -eq 0) {
+          throw 'No files were selected for signing.'
+        }
+
+        Write-Host 'Files selected for signing:'
+        $toSign | ForEach-Object { Write-Host "  $($_.FullName)" }
+
+        $catalogPath = Join-Path $env:GITHUB_WORKSPACE 'signing-files.txt'
+        $relativePaths = $toSign | ForEach-Object {
+          [System.IO.Path]::GetRelativePath($env:GITHUB_WORKSPACE, $_.FullName).Replace('\', '/')
+        }
+        $relativePaths | Set-Content -Path $catalogPath -Encoding utf8
+        "catalog=$catalogPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+    - name: Azure login
+      uses: azure/login@v3
+      with:
+        client-id: ${{ env.AZURE_CLIENT_ID }}
+        tenant-id: ${{ env.AZURE_TENANT_ID }}
+        subscription-id: ${{ env.AZURE_SUBSCRIPTION_ID }}
+
+    - name: Sign release binaries
+      uses: azure/artifact-signing-action@v2
+      with:
+        endpoint: https://eus.codesigning.azure.net/
+        signing-account-name: caveman8080-signing
+        certificate-profile-name: acmecertmanager-public
+        files-catalog: ${{ steps.sign-files.outputs.catalog }}
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+        exclude-environment-credential: true
+        exclude-workload-identity-credential: true
+        exclude-managed-identity-credential: true
+        exclude-shared-token-cache-credential: true
+        exclude-visual-studio-credential: true
+        exclude-visual-studio-code-credential: true
+        exclude-azure-cli-credential: false
+        exclude-azure-powershell-credential: true
+        exclude-azure-developer-cli-credential: true
+        exclude-interactive-browser-credential: true
+
+    - name: Verify signatures
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $kitsRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+        $signtool = Get-ChildItem -Path $kitsRoot -Filter signtool.exe -Recurse -ErrorAction SilentlyContinue |
+          Where-Object { $_.Directory.Name -eq 'x64' } |
+          Sort-Object FullName -Descending |
+          Select-Object -First 1
+        if (-not $signtool) {
+          throw "signtool.exe was not found under '$kitsRoot'."
+        }
+
+        Write-Host "Using signtool: $($signtool.FullName)"
+        $catalogPath = '${{ steps.sign-files.outputs.catalog }}'
+        $relativeFiles = @(Get-Content -Path $catalogPath | Where-Object { $_ })
+        if ($relativeFiles.Count -eq 0) {
+          throw 'No signed files were listed for verification.'
+        }
+
+        foreach ($relativeFile in $relativeFiles) {
+          $file = Join-Path $env:GITHUB_WORKSPACE $relativeFile.Trim()
+          Write-Host "Verifying $file"
+          & $signtool.FullName verify /pa /v $file
+          if ($LASTEXITCODE -ne 0) {
+            throw "signtool verify failed for '$file' with exit code $LASTEXITCODE."
+          }
         }
 
     - name: Create zip
