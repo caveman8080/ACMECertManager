@@ -1265,6 +1265,8 @@ namespace ACMECertManager
                     _ => $"⚠️ Update check: {result.Message}"
                 });
 
+                RestoreCheckForUpdatesButton();
+
                 var dialog = new UpdateCheckWindow(result)
                 {
                     Owner = this
@@ -1285,13 +1287,20 @@ namespace ACMECertManager
             }
             finally
             {
-                _isCheckingForUpdates = false;
-                if (btnCheckForUpdates is not null)
-                {
-                    btnCheckForUpdates.IsEnabled = true;
-                    btnCheckForUpdates.Content = "Check for updates";
-                }
+                RestoreCheckForUpdatesButton();
             }
+        }
+
+        private void RestoreCheckForUpdatesButton()
+        {
+            _isCheckingForUpdates = false;
+            if (btnCheckForUpdates is null)
+            {
+                return;
+            }
+
+            btnCheckForUpdates.IsEnabled = true;
+            btnCheckForUpdates.Content = "Check for updates";
         }
 
         private static string GetComparableApplicationVersion()

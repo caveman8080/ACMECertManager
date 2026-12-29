@@ -129,6 +129,33 @@ public sealed class UpdateCheckerTests
     }
 
     [Fact]
+    public async Task CheckAsync_TreatsSecondaryRateLimitWithRetryAfterAsRateLimited()
+    {
+        var handler = new StubHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.Forbidden)
+            {
+                Content = new StringContent("{\"message\":\"You have exceeded a secondary rate limit\"}", Encoding.UTF8, "application/json")
+            };
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Remaining", "42");
+            response.Headers.TryAddWithoutValidation("X-RateLimit-Reset", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString());
+            response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromMinutes(2));
+            return response;
+        });
+        using var client = new HttpClient(handler);
+        var checker = new UpdateChecker(client, "1.5.2");
+
+        var before = DateTimeOffset.UtcNow;
+        var result = await checker.CheckAsync();
+        var after = DateTimeOffset.UtcNow;
+
+        Assert.Equal(UpdateCheckStatus.RateLimited, result.Status);
+        Assert.NotNull(result.RateLimitResetUtc);
+        Assert.InRange(result.RateLimitResetUtc!.Value, before.AddMinutes(2).AddSeconds(-5), after.AddMinutes(2).AddSeconds(5));
+        Assert.Contains("limiting update checks", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task CheckAsync_ReportsNetworkFailure()
     {
         var handler = new StubHandler(_ => throw new HttpRequestException("No such host is known."));
@@ -146,6 +173,25 @@ public sealed class UpdateCheckerTests
     {
         var handler = new StubHandler(_ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout."));
         using var client = new HttpClient(handler);
+        var checker = new UpdateChecker(client, "1.5.2");
+
+        var result = await checker.CheckAsync();
+
+        Assert.Equal(UpdateCheckStatus.TimedOut, result.Status);
+        Assert.Contains("timed out", result.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CheckAsync_TimesOutWhenResponseBodyStalls()
+    {
+        var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StallContent()
+        });
+        using var client = new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromMilliseconds(200)
+        };
         var checker = new UpdateChecker(client, "1.5.2");
 
         var result = await checker.CheckAsync();
@@ -249,7 +295,61 @@ public sealed class UpdateCheckerTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(_responder(request));
         }
+    }
+
+    private sealed class StallContent : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            return SerializeToStreamAsync(stream, context, CancellationToken.None);
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancellationToken)
+        {
+            return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+
+        protected override Task<Stream> CreateContentReadStreamAsync()
+        {
+            return Task.FromResult<Stream>(new StallStream());
+        }
+    }
+
+    private sealed class StallStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+            return 0;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

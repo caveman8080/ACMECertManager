@@ -76,13 +76,16 @@ namespace ACMECertManager
 
             try
             {
+                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeoutCts.CancelAfter(ResolveTimeout());
+
                 using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseUrl);
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
                 request.Headers.UserAgent.ParseAdd($"ACMECertManager/{AppVersion.FormatUserAgent(_currentVersion)}");
                 request.Headers.TryAddWithoutValidation("X-GitHub-Api-Version", "2022-11-28");
 
                 using var response = await _httpClient
-                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                    .SendAsync(request, timeoutCts.Token)
                     .ConfigureAwait(false);
 
                 if (response.StatusCode == HttpStatusCode.NotFound)
@@ -117,7 +120,7 @@ namespace ACMECertManager
                     };
                 }
 
-                var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                var json = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
                 return InterpretReleaseJson(json, currentParsed, currentDisplay);
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -236,17 +239,31 @@ namespace ACMECertManager
                 return false;
             }
 
+            if (response.Headers.RetryAfter is not null)
+            {
+                return true;
+            }
+
             if (TryGetHeader(response, "X-RateLimit-Remaining", out var remaining))
             {
                 return remaining.Trim() == "0";
             }
 
-            return response.Headers.RetryAfter is not null ||
-                   TryGetHeader(response, "X-RateLimit-Reset", out _);
+            return TryGetHeader(response, "X-RateLimit-Reset", out _);
         }
 
         internal static DateTimeOffset? TryReadRateLimitReset(HttpResponseMessage response)
         {
+            if (response.Headers.RetryAfter?.Date is DateTimeOffset retryDate)
+            {
+                return retryDate.ToUniversalTime();
+            }
+
+            if (response.Headers.RetryAfter?.Delta is TimeSpan retryDelta)
+            {
+                return DateTimeOffset.UtcNow.Add(retryDelta);
+            }
+
             if (TryGetHeader(response, "X-RateLimit-Reset", out var resetValue) &&
                 long.TryParse(resetValue.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var unixSeconds) &&
                 unixSeconds > 0)
@@ -261,17 +278,18 @@ namespace ACMECertManager
                 }
             }
 
-            if (response.Headers.RetryAfter?.Date is DateTimeOffset retryDate)
-            {
-                return retryDate.ToUniversalTime();
-            }
-
-            if (response.Headers.RetryAfter?.Delta is TimeSpan retryDelta)
-            {
-                return DateTimeOffset.UtcNow.Add(retryDelta);
-            }
-
             return null;
+        }
+
+        private TimeSpan ResolveTimeout()
+        {
+            if (_httpClient.Timeout > TimeSpan.Zero &&
+                _httpClient.Timeout != Timeout.InfiniteTimeSpan)
+            {
+                return _httpClient.Timeout;
+            }
+
+            return DefaultTimeout;
         }
 
         internal static string FormatRateLimitMessage(DateTimeOffset? resetUtc)

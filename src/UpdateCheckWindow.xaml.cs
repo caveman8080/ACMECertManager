@@ -37,28 +37,24 @@ namespace ACMECertManager
                     btnOpenReleasePage.Visibility = string.IsNullOrWhiteSpace(_releasePageUrl)
                         ? Visibility.Collapsed
                         : Visibility.Visible;
-                    Height = 560;
                     break;
                 case UpdateCheckStatus.UpToDate:
                     txtHeadline.Text = "You're up to date";
                     infoStatus.Title = "No newer release";
                     infoStatus.Message = $"Current version: {result.CurrentVersion}";
                     infoStatus.Severity = InfoBarSeverity.Success;
-                    Height = 320;
                     break;
                 case UpdateCheckStatus.RateLimited:
                     txtHeadline.Text = "Update check limited";
                     infoStatus.Title = "GitHub rate limit";
                     infoStatus.Message = result.Message;
                     infoStatus.Severity = InfoBarSeverity.Warning;
-                    Height = 320;
                     break;
                 case UpdateCheckStatus.NoReleases:
                     txtHeadline.Text = "No releases found";
                     infoStatus.Title = "Nothing to compare";
                     infoStatus.Message = result.Message;
                     infoStatus.Severity = InfoBarSeverity.Warning;
-                    Height = 320;
                     break;
                 case UpdateCheckStatus.NetworkError:
                 case UpdateCheckStatus.TimedOut:
@@ -66,14 +62,12 @@ namespace ACMECertManager
                     infoStatus.Title = result.Status == UpdateCheckStatus.TimedOut ? "Timed out" : "Network error";
                     infoStatus.Message = result.Message;
                     infoStatus.Severity = InfoBarSeverity.Error;
-                    Height = 320;
                     break;
                 default:
                     txtHeadline.Text = "Could not check for updates";
                     infoStatus.Title = "Update check failed";
                     infoStatus.Message = result.Message;
                     infoStatus.Severity = InfoBarSeverity.Warning;
-                    Height = 320;
                     break;
             }
         }
