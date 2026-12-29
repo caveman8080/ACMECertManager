@@ -35,6 +35,12 @@ To use a newer zip without losing what you already have:
 
 If you delete the old folder first, you lose those files unless you copied them somewhere else.
 
+## Check for updates
+
+On **Settings**, under **About**, click **Check for updates**. The program asks GitHub whether a newer release exists. It checks only when you click that button. It does not check at startup, in the background, or on a schedule, and it does not download or install anything.
+
+If a newer version is listed, the dialog shows that version, the release notes, and a button that opens the release page. Download the new zip yourself and replace `acm.exe` as described above. If you already have the latest version, the dialog says the app is up to date and shows the current version.
+
 ## Issue a certificate
 
 Open **Issue New Certificate**, type the name (for example `nas.example.com`), and choose how Let's Encrypt checks that the name is yours.
